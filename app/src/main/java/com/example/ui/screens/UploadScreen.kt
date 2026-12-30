@@ -27,11 +27,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,12 +58,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.data.CaptionAiHelper
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.StarTokVideoPlayer
 import com.example.ui.theme.ElectricPurple
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonGold
 import com.example.ui.theme.NeonMagenta
+import com.example.ui.theme.NeonRed
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PlumSurface
 import com.example.ui.theme.PlumSurfaceElevated
@@ -68,6 +73,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.StarTokViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun UploadScreen(
@@ -75,6 +81,7 @@ fun UploadScreen(
     onPublished: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
 
     var videoUri by remember { mutableStateOf("") }
@@ -83,6 +90,8 @@ fun UploadScreen(
     var hashtags by remember { mutableStateOf("") }
     var visibility by remember { mutableStateOf("public") }
     var useExternalUrl by remember { mutableStateOf(false) }
+    var isGeneratingAi by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -274,6 +283,60 @@ fun UploadScreen(
                 .fillMaxWidth()
                 .testTag("upload_hashtags_input"),
         )
+
+        OutlinedButton(
+            onClick = {
+                aiError = null
+                isGeneratingAi = true
+                scope.launch {
+                    val result = CaptionAiHelper.generateCaptionAndHashtags(
+                        context = context,
+                        topicHint = caption.trim(),
+                    )
+                    isGeneratingAi = false
+                    result.onSuccess { generated ->
+                        caption = generated.caption.take(500)
+                        hashtags = generated.hashtags.joinToString(" ")
+                    }.onFailure { err ->
+                        aiError = err.message ?: "AI caption generation failed."
+                    }
+                }
+            },
+            enabled = !isGeneratingAi && !isBusy,
+            border = BorderStroke(1.dp, ElectricPurple.copy(alpha = 0.7f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("generate_ai_caption_button"),
+        ) {
+            if (isGeneratingAi) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = NeonCyan,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = "Generate caption with AI",
+                    tint = NeonCyan,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = if (isGeneratingAi) "Generating Caption..." else "Generate Caption & Hashtags with AI",
+                color = TextPrimary,
+            )
+        }
+
+        if (!aiError.isNullOrBlank()) {
+            Text(
+                text = aiError ?: "",
+                color = NeonRed,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Visibility", style = MaterialTheme.typography.labelLarge, color = TextPrimary)

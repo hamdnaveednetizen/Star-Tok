@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.StarTokRepository
+import com.example.data.configureAppCheck
 import com.example.data.signOutUser
 import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
@@ -95,6 +96,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             StarTokTheme {
