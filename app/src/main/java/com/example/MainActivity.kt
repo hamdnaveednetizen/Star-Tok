@@ -87,6 +87,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.VoidSurface
 import com.example.viewmodel.StarTokViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -120,16 +121,28 @@ private enum class SubScreen { NONE, CREATOR_DASHBOARD, ADMIN_PANEL }
 
 @Composable
 private fun StarTokRoot() {
-    val auth = remember { Firebase.auth }
-    var currentUser by remember { mutableStateOf(auth.currentUser) }
+    val context = LocalContext.current
+    val auth = remember(context) {
+        if (FirebaseApp.getApps(context).isNotEmpty()) {
+            runCatching { Firebase.auth }.getOrNull()
+        } else {
+            null
+        }
+    }
+    var currentUser by remember(auth) { mutableStateOf(auth?.currentUser) }
     var activeTab by remember { mutableStateOf(StarTokTab.HOME) }
 
     DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+                currentUser = updatedAuth.currentUser
+            }
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose { firebaseAuth.removeAuthStateListener(listener) }
         }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -137,7 +150,7 @@ private fun StarTokRoot() {
         StarTokGuestShell(
             activeTab = activeTab,
             onTabSelected = { activeTab = it },
-            onAuthSuccess = { currentUser = auth.currentUser },
+            onAuthSuccess = { currentUser = auth?.currentUser },
         )
     } else {
         val uid = user.uid
