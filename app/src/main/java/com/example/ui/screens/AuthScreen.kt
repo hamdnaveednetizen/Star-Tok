@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
@@ -28,13 +29,19 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,13 +61,17 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.attemptAutoSignIn
+import com.example.data.onFacebookSignInClicked
 import com.example.data.onGoogleSignInClicked
+import com.example.data.startPhoneVerification
+import com.example.data.verifyPhoneOtpCode
 import com.example.ui.theme.ElectricPurple
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonMagenta
@@ -82,8 +93,11 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var isLoading by remember { mutableStateOf(false) }
+    var activeLoadingProvider by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showPhoneDialog by remember { mutableStateOf(false) }
+
+    val isLoading = activeLoadingProvider != null
 
     if (autoAttemptSignIn) {
         LaunchedEffect(Unit) {
@@ -145,7 +159,7 @@ fun AuthScreen(
                 error = previewEmblem,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(92.dp)
+                    .size(88.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .border(
                         width = 1.5.dp,
@@ -153,7 +167,7 @@ fun AuthScreen(
                         shape = RoundedCornerShape(24.dp),
                     ),
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = "StarTok",
                 style = MaterialTheme.typography.displayLarge,
@@ -168,27 +182,27 @@ fun AuthScreen(
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // Primary working auth option: Google Sign-In via Credential Manager + Firebase Auth
+            // Primary auth option: Google Sign-In via Credential Manager + Firebase Auth
             Button(
                 onClick = {
                     errorMessage = null
-                    isLoading = true
+                    activeLoadingProvider = "google"
                     onGoogleSignInClicked(
                         context = context,
                         credentialManager = credentialManager,
                         scope = scope,
                         onAuthSuccess = {
-                            isLoading = false
+                            activeLoadingProvider = null
                             onAuthSuccess()
                         },
                         onAuthError = { msg ->
-                            isLoading = false
+                            activeLoadingProvider = null
                             errorMessage = msg
                         },
                         onAuthCancelled = {
-                            isLoading = false
+                            activeLoadingProvider = null
                             errorMessage = "Sign-in was cancelled. Tap Continue with Google to try again."
                         },
                     )
@@ -196,7 +210,7 @@ fun AuthScreen(
                 enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(54.dp)
                     .testTag("google_sign_in_button"),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -204,7 +218,7 @@ fun AuthScreen(
                     contentColor = Color(0xFF100A1F),
                 ),
             ) {
-                if (isLoading) {
+                if (activeLoadingProvider == "google") {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
                         color = ElectricPurple,
@@ -234,6 +248,115 @@ fun AuthScreen(
                 }
             }
 
+            Spacer(Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = TextMuted.copy(alpha = 0.35f))
+                Text(text = "OR", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                HorizontalDivider(modifier = Modifier.weight(1f), color = TextMuted.copy(alpha = 0.35f))
+            }
+            Spacer(Modifier.height(14.dp))
+
+            // Facebook OAuth via Firebase Auth web OAuth flow (requires Facebook enabled in Firebase Console)
+            Button(
+                onClick = {
+                    errorMessage = null
+                    activeLoadingProvider = "facebook"
+                    onFacebookSignInClicked(
+                        context = context,
+                        scope = scope,
+                        onAuthSuccess = {
+                            activeLoadingProvider = null
+                            onAuthSuccess()
+                        },
+                        onAuthError = { msg ->
+                            activeLoadingProvider = null
+                            errorMessage = msg
+                        },
+                        onAuthCancelled = {
+                            activeLoadingProvider = null
+                            errorMessage = "Facebook sign-in was cancelled."
+                        },
+                    )
+                },
+                enabled = !isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("facebook_sign_in_button"),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF1877F2),
+                    contentColor = Color.White,
+                ),
+            ) {
+                if (activeLoadingProvider == "facebook") {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = Color.White,
+                        strokeWidth = 2.5.dp,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "f",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Continue with Facebook",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Phone Number OTP via Firebase Auth PhoneAuthProvider
+            OutlinedButton(
+                onClick = {
+                    errorMessage = null
+                    showPhoneDialog = true
+                },
+                enabled = !isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("phone_sign_in_button"),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.7f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = PlumSurfaceElevated.copy(alpha = 0.72f),
+                    contentColor = TextPrimary,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Phone,
+                    contentDescription = "Phone OTP sign-in",
+                    tint = NeonCyan,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Continue with Phone (OTP)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
             if (!errorMessage.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Surface(
@@ -252,7 +375,7 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
 
             var showOtherMethods by remember { mutableStateOf(false) }
             Surface(
@@ -282,12 +405,12 @@ fun AuthScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Email, Phone & Facebook",
+                                text = "Firebase & Provider Setup",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                             )
                         }
-                        androidx.compose.material3.TextButton(
+                        TextButton(
                             onClick = { showOtherMethods = !showOtherMethods },
                             modifier = Modifier.testTag("toggle_auth_setup_info"),
                         ) {
@@ -300,26 +423,26 @@ fun AuthScreen(
                     }
 
                     Text(
-                        text = "This app environment only enables Google Sign-In automatically. Tap Continue with Google above to sign in right away.",
+                        text = "Google Sign-In works immediately in AI Studio. Facebook & Phone OTP require enabling those providers in Firebase Console.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                     )
 
                     if (showOtherMethods) {
                         ProviderSetupStep(
-                            icon = Icons.Filled.Email,
-                            name = "Email & Password",
-                            detail = "Enable Email/Password in Firebase Console → Authentication → Sign-in method (project: gen-lang-client-0164071479).",
+                            icon = Icons.Filled.Public,
+                            name = "Facebook OAuth (Firebase)",
+                            detail = "Create a Meta App, add Firebase's OAuth redirect URI, then enable Facebook in Firebase Console → Authentication → Sign-in method (gen-lang-client-0164071479).",
                         )
                         ProviderSetupStep(
                             icon = Icons.Filled.Phone,
-                            name = "Phone Number OTP",
-                            detail = "Enable Phone Auth in Firebase Console with Play Integrity / reCAPTCHA and an SMS quota plan.",
+                            name = "Phone OTP (Firebase)",
+                            detail = "Enable Phone Auth in Firebase Console with Play Integrity / reCAPTCHA and ensure your signing SHA-1 & SHA-256 are registered.",
                         )
                         ProviderSetupStep(
-                            icon = Icons.Filled.Public,
-                            name = "Facebook OAuth",
-                            detail = "Create a Meta Developer app, enable Facebook in Firebase Auth, and add the Facebook Android SDK.",
+                            icon = Icons.Filled.Email,
+                            name = "Email & GitHub APK Config",
+                            detail = "Package: com.aistudio.startok.vxqrmk. For GitHub APK builds, add GOOGLE_SERVICES_JSON_BASE64 and DEBUG_KEYSTORE_BASE64 in GitHub Secrets.",
                         )
                     }
                 }
@@ -344,6 +467,187 @@ fun AuthScreen(
             }
         }
     }
+
+    if (showPhoneDialog) {
+        PhoneOtpAuthDialog(
+            onDismiss = { showPhoneDialog = false },
+            onAuthSuccess = {
+                showPhoneDialog = false
+                onAuthSuccess()
+            },
+        )
+    }
+}
+
+@Composable
+private fun PhoneOtpAuthDialog(
+    onDismiss: () -> Unit,
+    onAuthSuccess: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var phoneInput by remember { mutableStateOf("+92") }
+    var otpInput by remember { mutableStateOf("") }
+    var verificationId by remember { mutableStateOf<String?>(null) }
+    var isBusy by remember { mutableStateOf(false) }
+    var dialogError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isBusy) onDismiss() },
+        containerColor = PlumSurface,
+        titleContentColor = TextPrimary,
+        textContentColor = TextSecondary,
+        title = {
+            Text(
+                text = if (verificationId == null) "Phone Number Sign-In" else "Enter 6-Digit OTP",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (verificationId == null) {
+                    Text(
+                        text = "Include your country code (for example +923001234567). Firebase will send a real SMS verification code.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                    OutlinedTextField(
+                        value = phoneInput,
+                        onValueChange = { phoneInput = it },
+                        label = { Text("Phone number") },
+                        placeholder = { Text("+923001234567") },
+                        singleLine = true,
+                        enabled = !isBusy,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NeonCyan,
+                            unfocusedBorderColor = ElectricPurple.copy(alpha = 0.45f),
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("phone_number_input"),
+                    )
+                } else {
+                    Text(
+                        text = "Enter the 6-digit code sent to $phoneInput.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                    OutlinedTextField(
+                        value = otpInput,
+                        onValueChange = { value ->
+                            otpInput = value.filter { it.isDigit() }.take(6)
+                        },
+                        label = { Text("OTP code") },
+                        placeholder = { Text("123456") },
+                        singleLine = true,
+                        enabled = !isBusy,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NeonCyan,
+                            unfocusedBorderColor = ElectricPurple.copy(alpha = 0.45f),
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("phone_otp_input"),
+                    )
+                    TextButton(
+                        onClick = {
+                            verificationId = null
+                            otpInput = ""
+                            dialogError = null
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier.testTag("change_phone_number_button"),
+                    ) {
+                        Text("Change phone number", color = NeonCyan)
+                    }
+                }
+
+                if (!dialogError.isNullOrBlank()) {
+                    Text(
+                        text = dialogError ?: "",
+                        color = NeonRed,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    dialogError = null
+                    isBusy = true
+                    val activeVerificationId = verificationId
+                    if (activeVerificationId == null) {
+                        startPhoneVerification(
+                            context = context,
+                            rawPhoneNumber = phoneInput,
+                            scope = scope,
+                            onCodeSent = { vId ->
+                                isBusy = false
+                                verificationId = vId
+                            },
+                            onAuthSuccess = {
+                                isBusy = false
+                                onAuthSuccess()
+                            },
+                            onError = { msg ->
+                                isBusy = false
+                                dialogError = msg
+                            },
+                        )
+                    } else {
+                        verifyPhoneOtpCode(
+                            context = context,
+                            verificationId = activeVerificationId,
+                            smsCode = otpInput,
+                            scope = scope,
+                            onAuthSuccess = {
+                                isBusy = false
+                                onAuthSuccess()
+                            },
+                            onAuthError = { msg ->
+                                isBusy = false
+                                dialogError = msg
+                            },
+                        )
+                    }
+                },
+                enabled = !isBusy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ElectricPurple,
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier.testTag("phone_otp_submit_button"),
+            ) {
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(if (verificationId == null) "Send OTP" else "Verify & Sign In")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isBusy,
+                modifier = Modifier.testTag("phone_otp_cancel_button"),
+            ) {
+                Text("Cancel", color = TextSecondary)
+            }
+        },
+    )
 }
 
 @Composable
