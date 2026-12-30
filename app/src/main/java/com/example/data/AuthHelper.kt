@@ -44,7 +44,10 @@ private fun resolveWebClientId(context: Context): String? {
     return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
-private fun isFirebaseConfigured(context: Context): Boolean = FirebaseApp.getApps(context).isNotEmpty()
+private fun isFirebaseConfigured(context: Context): Boolean {
+    if (FirebaseApp.getApps(context).isNotEmpty()) return true
+    return runCatching { FirebaseApp.initializeApp(context) != null }.getOrDefault(false)
+}
 
 private fun isProviderDisabledError(error: Exception): Boolean {
     val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()

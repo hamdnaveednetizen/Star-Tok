@@ -146,11 +146,11 @@ fun AuthScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(if (insideShell) WindowInsets.statusBars else WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
                 .widthIn(max = 480.dp)
-                .align(Alignment.Center),
+                .align(Alignment.TopCenter),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Top,
         ) {
             AsyncImage(
                 model = R.drawable.img_startok_icon_fg,
@@ -159,30 +159,30 @@ fun AuthScreen(
                 error = previewEmblem,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(88.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .size(76.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .border(
                         width = 1.5.dp,
                         brush = Brush.linearGradient(listOf(ElectricPurple, NeonCyan, NeonMagenta)),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(22.dp),
                     ),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = "StarTok",
                 style = MaterialTheme.typography.displayLarge,
                 color = TextPrimary,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "Create vertical stories, go LIVE with your community, and earn securely.",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(18.dp))
 
             // Primary auth option: Google Sign-In via Credential Manager + Firebase Auth
             Button(
