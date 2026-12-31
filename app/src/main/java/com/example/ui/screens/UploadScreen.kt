@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -92,6 +93,7 @@ fun UploadScreen(
     var useExternalUrl by remember { mutableStateOf(false) }
     var isGeneratingAi by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
+    var showCamera by remember { mutableStateOf(false) }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -121,6 +123,23 @@ fun UploadScreen(
         }
     }
 
+    if (showCamera) {
+        TikTokCameraScreen(
+            onVideoConfirmed = { recordedUri ->
+                videoUri = recordedUri.toString()
+                useExternalUrl = false
+                showCamera = false
+            },
+            onClose = { showCamera = false },
+            onPickFromGallery = {
+                showCamera = false
+                videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            },
+            confirmButtonLabel = "Use Video",
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -137,9 +156,17 @@ fun UploadScreen(
             color = TextPrimary,
         )
         Text(
-            text = "Pick a video from your device using the zero-permission Photo Picker or attach a public HTTPS stream URL.",
+            text = "Record a vertical video with the StarTok Camera, pick from gallery, or attach a public HTTPS stream URL.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary,
+        )
+
+        NeonGradientButton(
+            text = "Record with StarTok Camera",
+            icon = Icons.Filled.Videocam,
+            onClick = { showCamera = true },
+            testTag = "open_tiktok_camera_button",
+            modifier = Modifier.fillMaxWidth(),
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

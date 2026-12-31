@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -665,6 +666,21 @@ fun GuestDiscoverScreen(
 fun GuestUploadScreen(
     onOpenProfileLogin: () -> Unit,
 ) {
+    var showCamera by remember { mutableStateOf(false) }
+    var lastRecordedUri by remember { mutableStateOf<String?>(null) }
+
+    if (showCamera) {
+        TikTokCameraScreen(
+            onVideoConfirmed = { uri ->
+                lastRecordedUri = uri.toString()
+                showCamera = false
+            },
+            onClose = { showCamera = false },
+            confirmButtonLabel = "Save Video",
+        )
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -694,33 +710,49 @@ fun GuestUploadScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CloudUpload,
+                        imageVector = Icons.Filled.Videocam,
                         contentDescription = null,
                         tint = NeonMagenta,
                         modifier = Modifier.size(34.dp),
                     )
                 }
                 Text(
-                    text = "Creator Upload Studio",
+                    text = "Creator Camera & Studio",
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "Sign in from your Profile tab to publish vertical videos, add captions and hashtags, and track views.",
+                    text = if (lastRecordedUri != null) {
+                        "Video saved on your device! Sign in from your Profile tab to post it with AI captions and hashtags."
+                    } else {
+                        "Record TikTok-style videos right now with the StarTok Camera. Sign in from Profile when you are ready to publish."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(4.dp))
                 NeonGradientButton(
-                    text = "Sign In to Upload",
-                    icon = Icons.Filled.Person,
-                    onClick = onOpenProfileLogin,
-                    testTag = "guest_upload_sign_in_button",
+                    text = if (lastRecordedUri != null) "Record Another Video" else "Open Camera (Record Video)",
+                    icon = Icons.Filled.Videocam,
+                    onClick = { showCamera = true },
+                    testTag = "guest_open_camera_button",
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedButton(
+                    onClick = onOpenProfileLogin,
+                    border = BorderStroke(1.dp, ElectricPurple.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("guest_upload_sign_in_button"),
+                ) {
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sign In to Upload", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
