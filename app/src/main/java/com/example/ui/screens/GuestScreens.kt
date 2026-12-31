@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -53,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -63,6 +69,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.StarTokLogoWordmark
+import com.example.ui.components.StarTokVideoPlayer
 import com.example.ui.theme.ElectricPurple
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonGold
@@ -666,27 +673,47 @@ fun GuestDiscoverScreen(
 fun GuestUploadScreen(
     onOpenProfileLogin: () -> Unit,
 ) {
+    val context = LocalContext.current
     var showCamera by remember { mutableStateOf(false) }
-    var lastRecordedUri by remember { mutableStateOf<String?>(null) }
+    var selectedVideoUri by remember { mutableStateOf<String?>(null) }
+
+    val galleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            selectedVideoUri = uri.toString()
+        }
+    }
 
     if (showCamera) {
         TikTokCameraScreen(
             onVideoConfirmed = { uri ->
-                lastRecordedUri = uri.toString()
+                selectedVideoUri = uri.toString()
                 showCamera = false
             },
             onClose = { showCamera = false },
-            confirmButtonLabel = "Save Video",
+            onPickFromGallery = {
+                showCamera = false
+                galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            },
+            confirmButtonLabel = "Use Video",
         )
         return
     }
 
+    val previewUri = selectedVideoUri
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBlack)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(24.dp),
+            .padding(20.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -695,63 +722,141 @@ fun GuestUploadScreen(
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 440.dp),
+                .widthIn(max = 460.dp),
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(NeonMagenta.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Videocam,
-                        contentDescription = null,
-                        tint = NeonMagenta,
-                        modifier = Modifier.size(34.dp),
+                if (previewUri != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(270.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(18.dp)),
+                    ) {
+                        StarTokVideoPlayer(
+                            videoUri = previewUri,
+                            thumbnailUri = "",
+                            isActive = true,
+                            isMuted = false,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Text(
+                        text = "Video Ready!",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
                     )
-                }
-                Text(
-                    text = "Creator Camera & Studio",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = if (lastRecordedUri != null) {
-                        "Video saved on your device! Sign in from your Profile tab to post it with AI captions and hashtags."
-                    } else {
-                        "Record TikTok-style videos right now with the StarTok Camera. Sign in from Profile when you are ready to publish."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(4.dp))
-                NeonGradientButton(
-                    text = if (lastRecordedUri != null) "Record Another Video" else "Open Camera (Record Video)",
-                    icon = Icons.Filled.Videocam,
-                    onClick = { showCamera = true },
-                    testTag = "guest_open_camera_button",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    onClick = onOpenProfileLogin,
-                    border = BorderStroke(1.dp, ElectricPurple.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("guest_upload_sign_in_button"),
-                ) {
-                    Icon(Icons.Filled.Person, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sign In to Upload", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Sign in from Profile to publish this video with AI captions and hashtags.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    NeonGradientButton(
+                        text = "Sign In to Post Video",
+                        icon = Icons.Filled.Person,
+                        onClick = onOpenProfileLogin,
+                        testTag = "guest_upload_sign_in_button",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showCamera = true },
+                            border = BorderStroke(1.dp, ElectricPurple.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("guest_open_camera_button"),
+                        ) {
+                            Icon(Icons.Filled.Videocam, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Camera", color = TextPrimary)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                            },
+                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("guest_pick_gallery_button"),
+                        ) {
+                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Gallery", color = TextPrimary)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(NeonMagenta.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Videocam,
+                            contentDescription = null,
+                            tint = NeonMagenta,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                    Text(
+                        text = "Creator Camera & Gallery",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = "Record TikTok-style videos with the StarTok Camera or choose a video from your Gallery using the zero-permission Photo Picker.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    NeonGradientButton(
+                        text = "Open Camera (Record Video)",
+                        icon = Icons.Filled.Videocam,
+                        onClick = { showCamera = true },
+                        testTag = "guest_open_camera_button",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                        },
+                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("guest_pick_gallery_button"),
+                    ) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Upload from Gallery", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenProfileLogin,
+                        border = BorderStroke(1.dp, ElectricPurple.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("guest_upload_sign_in_button"),
+                    ) {
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = ElectricPurple, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign In to Publish", color = TextPrimary, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }
