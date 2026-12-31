@@ -9,6 +9,9 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -56,6 +59,52 @@ private fun isProviderDisabledError(error: Exception): Boolean {
         || code == "ERROR_ADMIN_RESTRICTED_OPERATION"
         || msg.contains("operation is not allowed")
         || msg.contains("provider is disabled")
+}
+
+private fun formatCredentialError(e: GetCredentialException): String {
+    val detail = e.errorMessage?.toString().orEmpty()
+    val lower = detail.lowercase()
+    return when {
+        e is GetCredentialProviderConfigurationException -> {
+            "Google Play Services / Credential Manager is unavailable or outdated on this device. Update Google Play Services and retry."
+        }
+        e is GetCredentialUnsupportedException -> {
+            "Credential Manager sign-in is not supported on this device. Update Google Play Services or try Phone OTP."
+        }
+        e is NoCredentialException -> {
+            "No Google account found on this device. Add a Google account in device Settings and retry."
+        }
+        lower.contains("developer console") || lower.contains("28444") || lower.contains("developer_error") || lower.contains("reauth") -> {
+            "Google Sign-In SHA-1 mismatch (code 28444). Add this APK's SHA-1 fingerprint for com.aistudio.startok.vxqrmk in Firebase Console → Project Settings."
+        }
+        lower.contains("network") -> {
+            "Network error during Google Sign-In. Check your internet connection and retry."
+        }
+        detail.isNotBlank() -> "Google Sign-In failed (${e.type}): $detail"
+        else -> "Google Sign-In failed (${e.type}). Please try again."
+    }
+}
+
+private fun formatFirebaseAuthError(provider: String, e: Exception): String {
+    val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
+    val msg = e.localizedMessage ?: e.message.orEmpty()
+    return when {
+        code == "ERROR_NETWORK_REQUEST_FAILED" || msg.contains("network", ignoreCase = true) -> {
+            "Network error during $provider sign-in. Check your internet connection and retry."
+        }
+        code == "ERROR_APP_NOT_AUTHORIZED" || msg.contains("not authorized", ignoreCase = true) -> {
+            "This APK's SHA-1 fingerprint is not authorized in Firebase Console for com.aistudio.startok.vxqrmk."
+        }
+        code == "ERROR_INVALID_CREDENTIAL" -> {
+            "Invalid or expired credential for $provider sign-in. Please retry."
+        }
+        code == "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" -> {
+            "An account already exists with this email using a different sign-in provider. Try Google Sign-In."
+        }
+        code.isNotBlank() -> "$provider sign-in failed [$code]: $msg"
+        msg.isNotBlank() -> "$provider sign-in failed: $msg"
+        else -> "$provider sign-in failed. Please try again."
+    }
 }
 
 fun attemptAutoSignIn(
@@ -123,6 +172,10 @@ fun onGoogleSignInClicked(
         onAuthError("Firebase is not configured in this APK. Add app/google-services.json (or GOOGLE_SERVICES_JSON_BASE64 secret) and rebuild.")
         return
     }
+    if (runCatching { Firebase.auth.currentUser }.getOrNull() != null) {
+        onAuthSuccess()
+        return
+    }
     val clientId = resolveWebClientId(context) ?: run {
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found. Add app/google-services.json and rebuild.")
         return
@@ -142,16 +195,22 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type returned.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
-        } catch (e: NoCredentialException) {
-            Log.w("Auth", "No Google credentials available: ${e.message}", e)
-            onAuthError("No Google account found on this device. Add a Google account in device Settings and retry.")
+            val detail = e.errorMessage?.toString().orEmpty()
+            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: $detail", e)
+            val lower = detail.lowercase()
+            if (lower.contains("developer console") || lower.contains("28444") || lower.contains("reauth")) {
+                onAuthError(formatCredentialError(e))
+            } else {
+                onAuthCancelled()
+            }
+        } catch (e: GetCredentialException) {
+            Log.w("Auth", "Credential Manager error (${e.type}): ${e.errorMessage}", e)
+            onAuthError(formatCredentialError(e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
+            onAuthError(formatFirebaseAuthError("Google", e))
         }
     }
 }
@@ -199,7 +258,7 @@ fun onFacebookSignInClicked(
                 msg.contains("canceled", ignoreCase = true) || msg.contains("cancelled", ignoreCase = true) -> {
                     onAuthCancelled()
                 }
-                else -> onAuthError(e.localizedMessage ?: "Facebook Sign-In failed. Please try again.")
+                else -> onAuthError(formatFirebaseAuthError("Facebook", e))
             }
         }
     }
@@ -255,7 +314,7 @@ fun startPhoneVerification(
                 (e as? FirebaseAuthException)?.errorCode == "ERROR_INVALID_PHONE_NUMBER" -> {
                     onError("Invalid phone number format. Include country code (e.g. +923001234567).")
                 }
-                else -> onError(e.localizedMessage ?: "Unable to send OTP right now. Please try again.")
+                else -> onError(formatFirebaseAuthError("Phone OTP", e))
             }
         }
 
@@ -311,7 +370,7 @@ fun verifyPhoneOtpCode(
             throw e
         } catch (e: Exception) {
             Log.w("Auth", "Phone OTP sign-in failed: ${e.message}", e)
-            onAuthError(e.localizedMessage ?: "Invalid or expired OTP code. Please try again.")
+            onAuthError(formatFirebaseAuthError("Phone OTP", e))
         }
     }
 }

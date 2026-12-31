@@ -124,7 +124,11 @@ private enum class SubScreen { NONE, CREATOR_DASHBOARD, ADMIN_PANEL }
 @Composable
 private fun StarTokRoot() {
     val context = LocalContext.current
-    val auth = remember(context) {
+    var authRefreshKey by remember { mutableStateOf(0) }
+    val auth = remember(context, authRefreshKey) {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            runCatching { FirebaseApp.initializeApp(context) }
+        }
         if (FirebaseApp.getApps(context).isNotEmpty()) {
             runCatching { Firebase.auth }.getOrNull()
         } else {
@@ -139,6 +143,7 @@ private fun StarTokRoot() {
         if (firebaseAuth == null) {
             onDispose { }
         } else {
+            currentUser = firebaseAuth.currentUser
             val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
                 currentUser = updatedAuth.currentUser
             }
@@ -152,7 +157,12 @@ private fun StarTokRoot() {
         StarTokGuestShell(
             activeTab = activeTab,
             onTabSelected = { activeTab = it },
-            onAuthSuccess = { currentUser = auth?.currentUser },
+            onAuthSuccess = {
+                currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                if (auth == null) {
+                    authRefreshKey += 1
+                }
+            },
         )
     } else {
         val uid = user.uid
