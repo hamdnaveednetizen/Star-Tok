@@ -69,7 +69,7 @@ jobs:
           if [ -f app/google-services.json ]; then
             FOUND_GS="app/google-services.json"
           else
-            CANDIDATE="$(ls -1 app/google-services*.json google-services*.json 2>/dev/null | head -n 1 || true)"
+            CANDIDATE="$(find . -maxdepth 4 -type f -iname "*google-services*.json" -not -path "./.git/*" -not -path "./public/assets/*" | sort | head -n 1 || true)"
             if [ -n "$CANDIDATE" ]; then
               cp "$CANDIDATE" app/google-services.json
               FOUND_GS="$CANDIDATE (copied to app/google-services.json)"
@@ -89,8 +89,10 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 -d > app/google-services.json
             echo "Firebase config: Restored from \`GOOGLE_SERVICES_JSON_BASE64\` secret." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::app/google-services.json not found and GOOGLE_SERVICES_JSON_BASE64 secret is not set. APK will build in guest mode without Firebase Sign-In."
-            echo "Firebase config: **Missing** — upload \`google-services.json\` into \`app/\` on \`main\` OR set GitHub secret \`GOOGLE_SERVICES_JSON_BASE64\`." >> "$GITHUB_STEP_SUMMARY"
+            echo "=== No google-services*.json found in repo ==="
+            ls -la app/ || true
+            echo "::warning::Missing google-services.json on GitHub! On GitHub open app/ -> Add file -> Upload files -> upload google-services.json to main, OR add secret GOOGLE_SERVICES_JSON_BASE64."
+            echo "Firebase config: **Missing** — on GitHub open \`app/\` -> **Add file** -> **Upload files** -> upload \`google-services.json\` directly to \`main\`, OR set GitHub secret \`GOOGLE_SERVICES_JSON_BASE64\`." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Prepare debug signing keystore
